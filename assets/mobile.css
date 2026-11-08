@@ -184,3 +184,16 @@ html[data-dshm-mobile='1'] [data-slot='conversation.header'] {
 html[data-dshm-mobile='1'] [class*='composerSeat'] {
   bottom: max(var(--dshm-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)) !important;
 }
+
+/* "Back to bottom" floats above the composer, positioned by a sticky offset of
+   `var(--dsh-composer-height) + 16px` measured from the viewport bottom. The
+   composer itself is lifted by the safe-area inset above, which the offset does
+   not know about - on a phone with a navigation bar the composer therefore
+   covered the button. Add the same inset to the offset, and keep using DSH's
+   own height variable so it still tracks a composer that grows with the text. */
+html[data-dshm-mobile='1'] [data-conversation-scroll] [class*='toBottomSlot'] {
+  bottom: calc(
+    var(--dsh-composer-height, 152px) + 16px
+    + max(var(--dshm-safe-bottom, 0px), env(safe-area-inset-bottom, 0px))
+  ) !important;
+}

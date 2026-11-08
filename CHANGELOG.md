@@ -1,19 +1,14 @@
 # Changelog
 
-## Unreleased（已合入 main，随下一个版本发布）
+## 0.2.6
 
-代码瘦身，**行为无变化**，对用户不可见：
-
-- 删除确认无引用的死代码：`assets/mobile.js` 的 `openDrawer()`、`relay.js` 的 `closeQuietly()`、
-  `core.js` 的 `delay()` 及其 import、`index.js` 的 `DEFAULTS.client`、`lan.js` 里只赋值不读取的
-  `this.ctx`、`relay.js` 里 channel 状态没读过的 `salt`、`direct.js` 永远不会命中的 `f[cd]` 过滤。
-- 合并三处重复：`sendJson` 复用 `sendText`、`relay.send()` 统一走 `encodeFrame`、
-  room/key 生成抽成 `newRelayCredentials()`（路由不等待、工具等待的既有差异保持不变）。
-- `docs/shots/` 十张截图转成**逐像素相同**的 WebP：479,497 → 155,566 字节（−68%）。
-
-受跟踪内容 722,324 → 397,367 字节。测试：`lan 15/15`、`pool 4/4`、`relay 7 PASS`。
-
-> `index.js` / `core.js` 属宿主半侧，**需重启 DSH** 才生效；`assets/`、`client.js` 刷新手机页面即可。
+- **底部用量条精简**：`178 tok/s` → `178 t/s`，`338M tok · 缓存命中 99%` → `338M 缓存 99%`；
+  上下文百分比不变。文案改为从 pill 的 `aria-label` 重建，不再删 DOM 节点 ——
+  旧做法在 DSH 换一种拆分方式时会留下空标签，表现为「速度有时候不显示」。
+- **修复「回到底部」按钮被输入框盖住**：输入框会因安全区上移，而按钮的 sticky 偏移
+  （`--dsh-composer-height + 16px`）没有跟着上移。现在偏移里加上同一个安全区，输入框长高时也保持 16px 间距。
+- 上一版记在 Unreleased 的代码瘦身一并归入本版（行为无变化）：删除约 130 行死代码/无引用资源、
+  合并三处重复、文档截图转 WebP（−68%）。
 
 ## 0.2.5
 

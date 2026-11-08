@@ -74,19 +74,60 @@
    * phone the turn and step counts are noise, the speed is not. Rewrite the
    * label down to the speed, and drop the separator that would trail it.
    */
-  function trimActivityLabels() {
-    var labels = document.querySelectorAll('[data-composer-stat="activity"] [class*="_label"]');
-    Array.prototype.forEach.call(labels, function (label) {
-      var separator = label.querySelector('[class*="_sep"]');
-      if (separator === null) return;
-      var node = label.firstChild;
-      while (node !== null && node !== separator) {
-        var next = node.nextSibling;
-        label.removeChild(node);
-        node = next;
+  /**
+   * Shorten the composer's stat pills for a phone.
+   *
+   *   20 轮 1007 步 · 178 tok/s   ->  178 t/s
+   *   340M tok · 缓存命中 99%      ->  340M 缓存 99%
+   *
+   * The text is rebuilt from the pill's own aria-label (the complete, stable
+   * string) rather than by deleting nodes: the old node surgery left an empty
+   * label whenever DSH happened to render the pieces differently, which is how
+   * the speed occasionally vanished. Rewriting is idempotent - React keeps the
+   * aria-label, so the next pass computes the same string and writes nothing.
+   * The context-percentage pill has no data-composer-stat and stays untouched.
+   */
+  function shortenStatText(value) {
+    return String(value)
+      .replace(/(\d)\s*(?:tok|token)s?\s*\/\s*s/gi, '$1 t/s')
+      .replace(/(\d[KMB]?)\s*(?:tok|token)s?\b/gi, '$1')
+      .replace(/缓存命中/g, '缓存')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  function compactStatPills() {
+    var pills = document.querySelectorAll('[data-composer-stat]');
+    for (var i = 0; i < pills.length; i += 1) {
+      var pill = pills[i];
+      var label = pill.querySelector('[class*="_label"]');
+      if (label === null) continue;
+      var button = pill.querySelector('button');
+      var source = (button !== null && button.getAttribute('aria-label')) || label.textContent;
+      var parts = String(source).split('·');
+      var kept = [];
+      for (var j = 0; j < parts.length; j += 1) {
+        var part = parts[j].trim();
+        if (part !== '') kept.push(part);
       }
-      label.removeChild(separator);
-    });
+      if (kept.length === 0) continue;
+      if (pill.getAttribute('data-composer-stat') === 'activity') {
+        // Turns and steps are noise on a phone; the speed is the payload.
+        var speed = null;
+        for (var k = 0; k < kept.length; k += 1) {
+          if (/(?:tok|token)s?\s*\/\s*s/i.test(kept[k])) speed = kept[k];
+        }
+        kept = [speed === null ? kept[kept.length - 1] : speed];
+      }
+      var wanted = '';
+      for (var m = 0; m < kept.length; m += 1) {
+        var piece = shortenStatText(kept[m]);
+        if (piece === '') continue;
+        wanted = wanted === '' ? piece : wanted + ' ' + piece;
+      }
+      if (wanted === '' || label.textContent === wanted) continue;
+      label.textContent = wanted;
+    }
   }
 
   /**
@@ -125,7 +166,7 @@
   function mark() {
     if (HTML.getAttribute('data-dshm-mobile') !== '1') HTML.setAttribute('data-dshm-mobile', '1');
     syncDrawer();
-    trimActivityLabels();
+    compactStatPills();
     markSettings();
 
     var sidebar = document.querySelector('[class*="sidebarCol"]');
@@ -210,7 +251,10 @@
     }, 500);
     // Long-lived pages still change the sidebar without a click (shortcut,
     // deep link, the app reopening a session), so keep a slow reconciliation.
-    setInterval(syncDrawer, 800);
+    setInterval(function () {
+      syncDrawer();
+      compactStatPills();
+    }, 800);
   }
 
   if (document.body === null) {
