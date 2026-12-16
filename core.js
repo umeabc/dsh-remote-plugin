@@ -281,6 +281,7 @@ export class Upstream {
     this.server = null;
     this.port = 0;
     this.minting = null;
+    this.mintRetryAfter = 0;
     this.agent = null;
   }
 
@@ -311,7 +312,12 @@ export class Upstream {
       });
     });
     log(`upstream proxy on 127.0.0.1:${this.port} -> ${this.origin}`);
-    await this.mintCookie().catch((error) => warn('cannot mint the DSH session cookie yet:', error.message));
+    // DSH 0.3 registers its entry-URL provider after some plugins activate, so
+    // the first attempt can legitimately find no URL yet. The first proxied
+    // request retries lazily (see handle) and reports a real failure.
+    await this.mintCookie().catch(() => {
+      this.mintRetryAfter = Date.now();
+    });
   }
 
   async stop() {
@@ -323,16 +329,52 @@ export class Upstream {
     this.agent?.destroy();
   }
 
+  /**
+   * The process-token URL that trades a browser cookie for this DSH launch.
+   *
+   * DSH 0.2 exposed this through `connection.authenticatedUrl`. DSH 0.3 moved
+   * the launch token behind the `webserver/entry-url` event (the same route
+   * `@deepseek-ai/dsh-client-remote-connection` uses), so ask the event
+   * collectors first and keep the old method as a fallback for 0.2 hosts.
+   */
+  authenticatedUrl() {
+    const base = `${this.origin}/`;
+    if (typeof this.ctx.connection?.authenticatedUrl === 'function') {
+      return this.ctx.connection.authenticatedUrl(base);
+    }
+    const entries = [];
+    this.ctx.emit(this.ctx.webServer, 'webserver/entry-url', base, entries);
+    const root = new URL(base);
+    const entry = entries.find((candidate) => {
+      try {
+        const url = new URL(candidate.url);
+        return url.origin === root.origin
+          && url.pathname === root.pathname
+          && url.searchParams.getAll('token').length === 1
+          && Boolean(url.searchParams.get('token'));
+      } catch {
+        return false;
+      }
+    });
+    if (entry === undefined) {
+      throw new Error('DSH did not publish an authenticated entry URL (webserver/entry-url)');
+    }
+    return entry.url;
+  }
+
   /** Exchange the process token for the owner's signed browser cookie. */
   async mintCookie() {
     if (this.minting !== null) return this.minting;
     this.minting = (async () => {
-      const authenticated = this.ctx.connection.authenticatedUrl(`${this.origin}/`);
+      const authenticated = this.authenticatedUrl();
       const response = await fetch(authenticated, { redirect: 'manual' });
       const cookies = typeof response.headers.getSetCookie === 'function'
         ? response.headers.getSetCookie()
         : [response.headers.get('set-cookie') ?? ''];
-      const session = cookies.find((value) => typeof value === 'string' && value.includes('='));
+      // DSH 0.3 derives the cookie name from the authority; prefer it over any
+      // other Set-Cookie the entry exchange might return.
+      const session = cookies.find((value) => typeof value === 'string' && /^\s*dsh-auth-[A-Za-z0-9_-]+=/.test(value))
+        ?? cookies.find((value) => typeof value === 'string' && value.includes('='));
       if (session === undefined) throw new Error(`upstream answered ${response.status} without a session cookie`);
       this.cookie = session.split(';')[0].trim();
       return this.cookie;
@@ -364,6 +406,17 @@ export class Upstream {
       return;
     }
     request.dshDesktopView = wantsDesktopView(request.headers.cookie);
+    // The plugin can be activated before the authentication provider has
+    // published its entry URL. Retry lazily (bounded) instead of requiring a
+    // DSH restart when startup minting missed that window.
+    if (this.cookie === null && Date.now() >= this.mintRetryAfter) {
+      try {
+        await this.mintCookie();
+      } catch (error) {
+        this.mintRetryAfter = Date.now() + 5000;
+        warn('cannot mint the DSH session cookie:', error.message);
+      }
+    }
     await this.forward(request, response, 0);
   }
 

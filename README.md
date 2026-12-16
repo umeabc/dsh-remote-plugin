@@ -12,7 +12,8 @@
 
 ## 兼容性
 
-需要 **DSH 桌面端 0.2.x**（宿主协议 v4，已在 0.2.2-rc.1 上验证）。升级插件时：
+需要 **DSH 桌面端 0.2.x 或 0.3.x**（已在 **0.3.0-rc.2** 上验证；0.3 的入口令牌与路由认证
+已适配，0.2 仍保留兼容回退）。升级插件时：
 `index.js` / `core.js` 改动必须**重启 DSH**；`client.js` 与 `assets/` 由 bridge 现读现发，
 刷新手机页面即可。逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -33,7 +34,7 @@ HMR 打开时改动即时生效，否则重启 DSH。
 
 ## 使用
 
-打开 **设置 → 手机访问**：
+打开 **设置 → 手机访问**（DSH 0.3 起，设置在侧边栏底部账号菜单里）：
 
 - **同一 Wi-Fi**：地址、二维码、6 位配对码、已配对设备数。手机扫码 → 输入配对码 → 进入 DSH。首次进入后可在手机浏览器里「添加到主屏幕」。
 - **中转服务器**：填地址（如 `relay.example.com:9443`）并保存，状态变「已连接」后，手机 App 扫右侧二维码即可。二维码里是 `dshm://relay?url=…&room=…&key=…` 连接码，也可以「复制连接码」粘贴进 App。
@@ -156,6 +157,8 @@ netsh advfirewall firewall delete rule name="DSH Mobile Bridge (LAN 8320)"
 node test/lan-e2e.mjs     # 配对、Cookie、HTML 注入（含 zstd / 桌面视图压缩透传）、WebSocket
 node test/relay-e2e.mjs   # 中转协议、多手机、篡改拒绝
 node test/pool-e2e.mjs    # 40 条长连接下普通请求不被饿死、关页面即释放上游
+node test/auth-e2e.mjs    # DSH 0.3 entry-url 换 Cookie / 0.2 回退 / 首个请求惰性重试
+node test/routes-e2e.mjs  # 路由认证：0.3 Peer 信任 / 0.2 connection.admit 回退
 ```
 
 `relay-e2e` 默认用同级目录的 `../dsh-mobile-relay/relay.js`（从测试文件解析，和当前工作目录无关）；

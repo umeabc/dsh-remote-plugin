@@ -89,9 +89,20 @@ upstreamServer.on('upgrade', (request, socket) => {
 
 await new Promise((resolve) => upstreamServer.listen(9999, '127.0.0.1', resolve));
 
+// DSH 0.3 dropped `connection.authenticatedUrl`; the launch token is published
+// through `webserver/entry-url` instead. Model that host shape here so the
+// cookie-minting path is exercised against the current protocol.
+const webServer = {
+  getOrigin: () => 'http://127.0.0.1:9999',
+};
 const ctx = {
-  webServer: { getOrigin: () => 'http://127.0.0.1:9999' },
-  connection: { authenticatedUrl: (base) => `${base}?token=launch-token` },
+  webServer,
+  connection: {},
+  emit(target, event, base, entries) {
+    if (target === webServer && event === 'webserver/entry-url') {
+      entries.push({ label: 'dsh web', url: `${base}?token=launch-token`, open: true });
+    }
+  },
 };
 
 const store = await new Store('./.test-store.json').load();

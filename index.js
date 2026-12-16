@@ -32,7 +32,7 @@ import { qrSvg } from './qr.js';
 export const name = 'dsh-remote-plugin';
 export const inject = ['webServer', 'connection'];
 
-const VERSION = '0.2.6';
+const VERSION = '0.2.7';
 
 const DEFAULTS = {
   lan: { enabled: true, host: '0.0.0.0', port: 8320, publicHost: '', sessionDays: 30 },
@@ -131,9 +131,20 @@ export async function apply(ctx, config) {
     direct: direct?.status() ?? { enabled: false, port: 0, active: 0 },
   });
 
+  // DSH 0.3 authenticates named Web routes before dispatch and hands the
+  // admitted Peer to the handler. Trust that admission instead of re-running
+  // `connection.admit` (which now needs the `connection.authentication`
+  // service to be injected). The old manual check stays as the fallback for
+  // DSH 0.2 hosts, which do not pass a Peer here.
+  const routePeers = new WeakMap();
   const authorized = (request) => {
+    if (routePeers.has(request)) return true;
     try {
-      const admission = ctx.connection.admit({ headers: request.headers });
+      const admission = ctx.connection.admit({
+        headers: request.headers,
+        method: request.method,
+        url: request.url,
+      });
       return !('rejection' in admission);
     } catch {
       return false;
@@ -142,7 +153,14 @@ export async function apply(ctx, config) {
 
   const routes = [];
   const route = (kind, path, handler) => {
-    routes.push(ctx.webServer.register({ kind, path, handler }));
+    routes.push(ctx.webServer.register({
+      kind,
+      path,
+      handler: (request, response, peer) => {
+        if (peer !== undefined) routePeers.set(request, peer);
+        return handler(request, response, peer);
+      },
+    }));
   };
 
   const asset = (name, type) => async (_request, response) => {

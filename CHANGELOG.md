@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.7
+
+- 适配 DSH **0.3.0-rc.2**（宿主协议迁移）：
+  - 0.3 去掉了 `connection.authenticatedUrl`；会话 Cookie 改由 `webserver/entry-url`
+    收集到的带 `token` 的入口 URL 换取，并保留旧方法作为 0.2 的回退。启动时认证
+    提供方可能还没注册完，改为首个代理请求惰性重试，不再需要重启 DSH。
+  - 0.3 的命名 Web 路由会先完成认证并把 Peer 交给 handler；`/__mobile/*` 与 `/__pc/*`
+    直接信任该 Peer，不再重复调用需要额外 inject 的 `connection.admit`。0.2 没有
+    Peer 时仍走原来的手动检查。
+  - 会话头 `titleCluster` 在 0.3 里还包含祖先面包屑和 header actions，手机布局只隐藏
+    真正的状态胶囊按钮，保留这些导航与操作入口。
+- 中转通道因 AEAD 校验失败被关闭时，向手机补发该通道上每条流的 `RST`，避免手机端的
+  请求一直等到心跳超时（0.2.x / 0.3.x 桌面均适用，与 DSH 版本无关）。
+
 ## 0.2.6
 
 - **底部用量条精简**：`178 tok/s` → `178 t/s`，`338M tok · 缓存命中 99%` → `338M 缓存 99%`；

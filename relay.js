@@ -300,7 +300,8 @@ export class RelayTunnel {
     try {
       await this.readFrames(reader, channel);
     } finally {
-      this.channelSockets.delete(channel);
+      // closeChannel needs the channel socket to send the stream resets, and
+      // removes it itself.
       this.closeChannel(channel);
       socket.destroy();
     }
@@ -318,9 +319,19 @@ export class RelayTunnel {
   }
 
   closeChannel(channel) {
-    this.channelSockets.delete(channel);
     const state = this.channels.get(channel);
-    if (state === undefined) return;
+    if (state === undefined) {
+      this.channelSockets.delete(channel);
+      return;
+    }
+    // Tell the phone every stream on this channel is gone. Without the RST a
+    // client that is waiting for a response on one of them has no way to know
+    // the channel was dropped (for example after an AEAD failure), and the
+    // request would hang until the phone's own heartbeat timeout.
+    for (const stream of state.streams.keys()) {
+      void this.send(channel, stream, FRAME.RST);
+    }
+    this.channelSockets.delete(channel);
     for (const socket of state.streams.values()) socket.destroy();
     this.channels.delete(channel);
   }

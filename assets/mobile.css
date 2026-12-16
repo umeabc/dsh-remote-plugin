@@ -67,11 +67,12 @@ html[data-dshm-mobile='1'] [data-slot='conversation.header'] [data-open-target] 
   display: none !important;
 }
 
-/* Every status chip the title cluster grows (running jobs, running subagents,
-   and whatever 0.3 adds next) is a <button>; the agent-preset label beside them
-   is a <span> and stays. Hiding the buttons by structure beats matching each new
-   label, and gives the session title its width back. */
-html[data-dshm-mobile='1'] [data-slot='conversation.header'] [class*='titleCluster'] button {
+/* Status chips in the title cluster (running jobs, running subagents) are
+   buttons, while the agent-preset label beside them is a <span>. DSH 0.3 also
+   puts real navigation in that cluster - session ancestry buttons inside <nav>
+   and header actions in a `.headerActions` row - so hide only the bare chip
+   buttons and leave those interactive parts alone. */
+html[data-dshm-mobile='1'] [data-slot='conversation.header'] [class*='titleCluster'] button:not(nav button):not([class*='headerActions'] button) {
   display: none !important;
 }
 
